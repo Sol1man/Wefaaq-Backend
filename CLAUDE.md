@@ -114,7 +114,7 @@ Currently configured with "AllowAll" policy for development (allows any origin/m
 
 ## Development Notes
 
-- The API automatically applies migrations and seeds data on startup in development mode (see Program.cs:96-115)
+- The API applies pending EF migrations on startup in EVERY environment, production included (`Wefaaq.Dal/DatabaseMigrator.cs`, called from Program.cs); seeding runs in development only. Production schema changes ship by deploying: never write manual SQL scripts. `Wefaaq.Tests/Migrations/MigrationsTests.cs` fails if the model and the migrations disagree. Kill switch: env var `Database__MigrateOnStartup=false`. See `docs assets/AUTO_MIGRATIONS_GO_LIVE.md`.
 - Swagger UI is configured to run at the application root in development
 - All timestamps use UTC
 - Entity validation is performed at both the entity level (data annotations) and DTO level (FluentValidation)

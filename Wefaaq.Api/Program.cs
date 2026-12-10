@@ -194,24 +194,51 @@ app.UseAutoWrapperConfig(apiVersion: "1.0");
 
 app.MapControllers();
 
-// Apply migrations and seed data on startup in development only.
-// Production schema changes are applied manually via the SQL scripts in "docs assets".
-if (app.Environment.IsDevelopment())
+// Liveness probe for Railway's healthcheck. Railway only switches traffic to a new deploy
+// once this answers — and it can only answer after the migrations below have run — so a
+// deploy whose migration fails never replaces the version that is serving.
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
+
+// Apply pending EF migrations on startup, in every environment — deploying is all it takes,
+// no hand-run SQL. Set Database__MigrateOnStartup=false (env var) to skip it.
+// Seeding stays development-only.
+using (var scope = app.Services.CreateScope())
 {
-    using (var scope = app.Services.CreateScope())
+    var db = scope.ServiceProvider.GetRequiredService<WefaaqContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+
+    if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     {
-        var db = scope.ServiceProvider.GetRequiredService<WefaaqContext>();
         try
         {
-            db.Database.Migrate();
+            DatabaseMigrator.Migrate(db, logger);
+        }
+        catch (Exception ex)
+        {
+            logger.LogCritical(ex, "[Migrations] Database migration failed");
 
-            // Seed data
+            // Outside development, never serve requests against a schema the code doesn't
+            // match: stop here, so the deploy fails visibly and the previous one keeps running.
+            if (!app.Environment.IsDevelopment())
+            {
+                throw;
+            }
+        }
+    }
+    else
+    {
+        logger.LogWarning("[Migrations] Skipped — Database:MigrateOnStartup is false");
+    }
+
+    if (app.Environment.IsDevelopment())
+    {
+        try
+        {
             DataSeeder.SeedData(db);
         }
         catch (Exception ex)
         {
-            var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-            logger.LogError(ex, "An error occurred while migrating or seeding the database.");
+            logger.LogError(ex, "An error occurred while seeding the database.");
         }
     }
 }

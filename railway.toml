@@ -3,3 +3,9 @@
 
 [deploy]
 startCommand = "dotnet Wefaaq.Api.dll"
+
+# Railway switches traffic to a new deploy only once /health answers. The API applies its
+# EF migrations before it starts listening, so a deploy whose migration fails never goes
+# live — the previous deploy keeps serving. Timeout (seconds) leaves room for migrations.
+healthcheckPath = "/health"
+healthcheckTimeout = 300
