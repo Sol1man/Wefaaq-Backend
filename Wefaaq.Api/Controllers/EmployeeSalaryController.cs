@@ -299,6 +299,58 @@ public class EmployeeSalaryController : ControllerBase
     }
 
     /// <summary>
+    /// Record that an employee received their salary for a month ("salary sent"). The amount
+    /// may be more or less than the month's net — the difference carries into their balance.
+    /// </summary>
+    [HttpPost("payments/add")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(typeof(EmployeeSalaryPaymentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> AddPayment([FromBody] EmployeeSalaryPaymentCreateDto dto)
+    {
+        try
+        {
+            var payment = await _service.AddPaymentAsync(dto);
+            return Ok(payment);
+        }
+        catch (FluentValidation.ValidationException ex)
+        {
+            return BadRequest(new { message = "Validation failed", errors = ex.Errors.Select(e => e.ErrorMessage) });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error occurred while adding a salary payment");
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Delete a salary payment (soft delete)</summary>
+    [HttpDelete("payments/delete/{id}")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeletePayment(Guid id)
+    {
+        try
+        {
+            var deleted = await _service.DeletePaymentAsync(id);
+            if (!deleted)
+            {
+                return NotFound(new { message = $"Salary payment with ID {id} not found" });
+            }
+            return NoContent();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error occurred while deleting salary payment {PaymentId}", id);
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Get the current user's ID from claims
     /// </summary>
     private int? GetCurrentUserId()

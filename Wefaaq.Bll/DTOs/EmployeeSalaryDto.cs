@@ -42,13 +42,23 @@ public class EmployeeSalaryRowDto
     /// </summary>
     public decimal Loan { get; set; }
 
-    /// <summary>Salary + Profit − Deduction − Loan</summary>
+    /// <summary>Salary + Profit − Deduction − Loan — what the employee is owed for the month</summary>
     public decimal Net { get; set; }
+
+    /// <summary>Salary payments recorded against this month ("salary sent")</summary>
+    public decimal Paid { get; set; }
+
+    /// <summary>
+    /// Net − Paid. Positive: the company still owes the employee for this month.
+    /// Negative: the employee took more than the month's net.
+    /// </summary>
+    public decimal Remaining { get; set; }
 }
 
 /// <summary>
 /// Full detail view for one employee in one month: the salary row plus the month's
-/// deductions and loans, each newest first and kept as separate lists.
+/// deductions, loans and salary payments (each newest first, kept as separate lists),
+/// and the employee's running balance across every tracked month.
 /// </summary>
 public class EmployeeSalaryDetailsDto : EmployeeSalaryRowDto
 {
@@ -56,6 +66,95 @@ public class EmployeeSalaryDetailsDto : EmployeeSalaryRowDto
     public int Month { get; set; }
     public List<EmployeeDeductionDto> Deductions { get; set; } = new();
     public List<EmployeeLoanDto> Loans { get; set; } = new();
+
+    /// <summary>Salary payments recorded against the selected month, newest first</summary>
+    public List<EmployeeSalaryPaymentDto> Payments { get; set; } = new();
+
+    // ── Running balance, across every tracked month ─────────────────────────
+    //
+    // Tracking starts at the first month that has a salary payment recorded (or the current
+    // month, before any is), so months settled before payments were recorded in the system
+    // don't show up as unpaid.
+
+    /// <summary>First tracked month</summary>
+    public int? BalanceStartYear { get; set; }
+    public int? BalanceStartMonth { get; set; }
+
+    /// <summary>Sum of every tracked month's Net</summary>
+    public decimal TotalDue { get; set; }
+
+    /// <summary>Sum of every salary payment</summary>
+    public decimal TotalPaid { get; set; }
+
+    /// <summary>
+    /// TotalDue − TotalPaid. Positive: the company owes the employee. Negative: the
+    /// employee owes the company (took more than they earned).
+    /// </summary>
+    public decimal TotalRemaining { get; set; }
+
+    /// <summary>Every tracked month's figures, newest first</summary>
+    public List<EmployeeSalaryMonthDto> Months { get; set; } = new();
+}
+
+/// <summary>
+/// One month of an employee's salary history: what was owed and what was paid.
+/// </summary>
+public class EmployeeSalaryMonthDto
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public decimal Salary { get; set; }
+    public decimal Profit { get; set; }
+    public decimal Deduction { get; set; }
+    public decimal Loan { get; set; }
+
+    /// <summary>Salary + Profit − Deduction − Loan</summary>
+    public decimal Net { get; set; }
+
+    /// <summary>Salary payments recorded against this month</summary>
+    public decimal Paid { get; set; }
+
+    /// <summary>Net − Paid</summary>
+    public decimal Remaining { get; set; }
+}
+
+/// <summary>
+/// Salary payment response DTO (صرف راتب)
+/// </summary>
+public class EmployeeSalaryPaymentDto
+{
+    public Guid Id { get; set; }
+
+    /// <summary>The salary month this payment settles</summary>
+    public int Year { get; set; }
+    public int Month { get; set; }
+
+    public decimal Amount { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public DateTime PaymentDate { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>
+/// DTO for recording that an employee received their salary for a month ("salary sent").
+/// Amount may be more or less than the month's net — the difference carries into the
+/// running balance. PaymentDate is optional — defaults to "now".
+/// </summary>
+public class EmployeeSalaryPaymentCreateDto
+{
+    /// <summary>"user" or "external"</summary>
+    public string Type { get; set; } = EmployeeRefType.User;
+
+    /// <summary>User id or external employee Guid, as a string</summary>
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The salary month this payment settles</summary>
+    public int Year { get; set; }
+    public int Month { get; set; }
+
+    public decimal Amount { get; set; }
+    public string? Description { get; set; }
+    public DateTime? PaymentDate { get; set; }
 }
 
 /// <summary>

@@ -361,6 +361,65 @@ namespace Wefaaq.Dal.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Wefaaq.Dal.Entities.EmployeeSalaryPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("ExternalEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PaymentDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExternalEmployeeId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Year", "Month");
+
+                    b.ToTable("EmployeeSalaryPayments", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeSalaryPayment_User_XOR_External", "([UserId] IS NOT NULL AND [ExternalEmployeeId] IS NULL) OR ([UserId] IS NULL AND [ExternalEmployeeId] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Wefaaq.Dal.Entities.ExternalEmployee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1204,6 +1263,23 @@ namespace Wefaaq.Dal.Migrations
                 });
 
             modelBuilder.Entity("Wefaaq.Dal.Entities.EmployeeLoan", b =>
+                {
+                    b.HasOne("Wefaaq.Dal.Entities.ExternalEmployee", "ExternalEmployee")
+                        .WithMany()
+                        .HasForeignKey("ExternalEmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Wefaaq.Dal.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ExternalEmployee");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Wefaaq.Dal.Entities.EmployeeSalaryPayment", b =>
                 {
                     b.HasOne("Wefaaq.Dal.Entities.ExternalEmployee", "ExternalEmployee")
                         .WithMany()

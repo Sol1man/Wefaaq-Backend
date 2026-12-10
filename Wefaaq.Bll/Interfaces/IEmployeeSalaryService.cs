@@ -33,4 +33,10 @@ public interface IEmployeeSalaryService
 
     /// <summary>Delete a loan (soft delete)</summary>
     Task<bool> DeleteLoanAsync(Guid id);
+
+    /// <summary>Record that an employee received (part of, or more than) a month's salary</summary>
+    Task<EmployeeSalaryPaymentDto> AddPaymentAsync(EmployeeSalaryPaymentCreateDto dto);
+
+    /// <summary>Delete a salary payment (soft delete)</summary>
+    Task<bool> DeletePaymentAsync(Guid id);
 }

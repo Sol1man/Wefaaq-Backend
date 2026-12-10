@@ -99,6 +99,11 @@ public class WefaaqContext : DbContext
     public DbSet<EmployeeLoan> EmployeeLoans { get; set; }
 
     /// <summary>
+    /// Employee salary payments table (الرواتب المصروفة)
+    /// </summary>
+    public DbSet<EmployeeSalaryPayment> EmployeeSalaryPayments { get; set; }
+
+    /// <summary>
     /// Rent agreements table (الإيجارات)
     /// </summary>
     public DbSet<Rent> Rents { get; set; }
@@ -607,6 +612,46 @@ public class WefaaqContext : DbContext
             entity.HasIndex(e => e.UserId);
             entity.HasIndex(e => e.ExternalEmployeeId);
             entity.HasIndex(e => e.LoanDate);
+
+            // Global query filter for soft delete
+            entity.HasQueryFilter(e => !e.IsDeleted);
+        });
+
+        // Configure EmployeeSalaryPayment entity — same ownership shape as EmployeeLoan,
+        // but attributed to an explicit salary month (Year/Month) rather than its date.
+        modelBuilder.Entity<EmployeeSalaryPayment>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
+            entity.Property(e => e.Amount).HasColumnType("decimal(18,2)").IsRequired();
+            entity.Property(e => e.Description).HasMaxLength(500);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(e => e.UpdatedAt).HasDefaultValueSql("GETUTCDATE()");
+
+            // Optional FK to the system user the payment belongs to
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired(false);
+
+            // Optional FK to the external employee the payment belongs to
+            entity.HasOne(e => e.ExternalEmployee)
+                .WithMany()
+                .HasForeignKey(e => e.ExternalEmployeeId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired(false);
+
+            // CHECK constraint: must belong to either a User OR an ExternalEmployee (not both, not neither)
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_EmployeeSalaryPayment_User_XOR_External",
+                "([UserId] IS NOT NULL AND [ExternalEmployeeId] IS NULL) OR ([UserId] IS NULL AND [ExternalEmployeeId] IS NOT NULL)"
+            ));
+
+            // Indexes
+            entity.HasIndex(e => e.UserId);
+            entity.HasIndex(e => e.ExternalEmployeeId);
+            entity.HasIndex(e => new { e.Year, e.Month });
 
             // Global query filter for soft delete
             entity.HasQueryFilter(e => !e.IsDeleted);

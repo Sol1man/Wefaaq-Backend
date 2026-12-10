@@ -24,6 +24,7 @@ public class EmployeeSalaryService : IEmployeeSalaryService
     private readonly IValidator<ExternalEmployeeCreateDto> _externalValidator;
     private readonly IValidator<EmployeeDeductionCreateDto> _deductionValidator;
     private readonly IValidator<EmployeeLoanCreateDto> _loanValidator;
+    private readonly IValidator<EmployeeSalaryPaymentCreateDto> _paymentValidator;
     private readonly ILogger<EmployeeSalaryService> _logger;
 
     public EmployeeSalaryService(
@@ -32,6 +33,7 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         IValidator<ExternalEmployeeCreateDto> externalValidator,
         IValidator<EmployeeDeductionCreateDto> deductionValidator,
         IValidator<EmployeeLoanCreateDto> loanValidator,
+        IValidator<EmployeeSalaryPaymentCreateDto> paymentValidator,
         ILogger<EmployeeSalaryService> logger)
     {
         _context = context;
@@ -39,6 +41,7 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         _externalValidator = externalValidator;
         _deductionValidator = deductionValidator;
         _loanValidator = loanValidator;
+        _paymentValidator = paymentValidator;
         _logger = logger;
     }
 
@@ -70,7 +73,10 @@ public class EmployeeSalaryService : IEmployeeSalaryService
                 Loan = _context.EmployeeLoans
                     .Where(l => l.UserId == u.Id
                         && l.LoanDate >= monthStart && l.LoanDate < monthEnd)
-                    .Sum(l => (decimal?)l.Amount) ?? 0m
+                    .Sum(l => (decimal?)l.Amount) ?? 0m,
+                Paid = _context.EmployeeSalaryPayments
+                    .Where(p => p.UserId == u.Id && p.Year == year && p.Month == month)
+                    .Sum(p => (decimal?)p.Amount) ?? 0m
             })
             .ToListAsync();
 
@@ -84,7 +90,8 @@ public class EmployeeSalaryService : IEmployeeSalaryService
             ProfitPercentage = u.ProfitPercentage,
             ProfitBase = u.ProfitBase,
             Deduction = u.Deduction,
-            Loan = u.Loan
+            Loan = u.Loan,
+            Paid = u.Paid
         });
 
         // External employees — payroll only, so no profit history to draw on.
@@ -101,7 +108,10 @@ public class EmployeeSalaryService : IEmployeeSalaryService
                 Loan = _context.EmployeeLoans
                     .Where(l => l.ExternalEmployeeId == e.Id
                         && l.LoanDate >= monthStart && l.LoanDate < monthEnd)
-                    .Sum(l => (decimal?)l.Amount) ?? 0m
+                    .Sum(l => (decimal?)l.Amount) ?? 0m,
+                Paid = _context.EmployeeSalaryPayments
+                    .Where(p => p.ExternalEmployeeId == e.Id && p.Year == year && p.Month == month)
+                    .Sum(p => (decimal?)p.Amount) ?? 0m
             })
             .ToListAsync();
 
@@ -115,7 +125,8 @@ public class EmployeeSalaryService : IEmployeeSalaryService
             ProfitPercentage = 0m,
             ProfitBase = 0m,
             Deduction = e.Deduction,
-            Loan = e.Loan
+            Loan = e.Loan,
+            Paid = e.Paid
         });
 
         var rows = userRows.Concat(externalRows).ToList();
@@ -195,6 +206,9 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         details.Loans = _mapper.Map<List<EmployeeLoanDto>>(loans);
         details.Loan = loans.Sum(l => l.Amount);
 
+        // The month's salary payments plus the running balance across every tracked month.
+        await FillPaymentsAndBalanceAsync(details);
+
         FillDerived(details);
 
         return details;
@@ -252,6 +266,15 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         {
             loan.IsDeleted = true;
             loan.DeletedAt = DateTime.UtcNow;
+        }
+
+        var payments = await _context.EmployeeSalaryPayments
+            .Where(p => p.ExternalEmployeeId == id)
+            .ToListAsync();
+        foreach (var payment in payments)
+        {
+            payment.IsDeleted = true;
+            payment.DeletedAt = DateTime.UtcNow;
         }
 
         await _context.SaveChangesAsync();
@@ -414,6 +437,79 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         return true;
     }
 
+    public async Task<EmployeeSalaryPaymentDto> AddPaymentAsync(EmployeeSalaryPaymentCreateDto dto)
+    {
+        var validationResult = await _paymentValidator.ValidateAsync(dto);
+        if (!validationResult.IsValid)
+        {
+            throw new ValidationException(validationResult.Errors);
+        }
+
+        // A month that hasn't started has no salary to send yet — an advance is a loan.
+        var now = BusinessNow();
+        if (ToPeriod(dto.Year, dto.Month) > ToPeriod(now.Year, now.Month))
+        {
+            throw new ValidationException(
+                "Cannot record a salary payment for a future month (لا يمكن صرف راتب لشهر لم يبدأ بعد)");
+        }
+
+        var payment = new EmployeeSalaryPayment
+        {
+            Id = Guid.NewGuid(),
+            Year = dto.Year,
+            Month = dto.Month,
+            Amount = dto.Amount,
+            Description = dto.Description?.Trim() ?? string.Empty,
+            // Blank date → record it against the moment of creation.
+            PaymentDate = dto.PaymentDate ?? DateTime.UtcNow
+        };
+
+        if (IsExternal(dto.Type))
+        {
+            var employeeId = ParseExternalId(dto.Id);
+            var exists = await _context.ExternalEmployees.AnyAsync(e => e.Id == employeeId);
+            if (!exists)
+            {
+                throw new ValidationException("External employee not found (الموظف الخارجي غير موجود)");
+            }
+            payment.ExternalEmployeeId = employeeId;
+        }
+        else
+        {
+            var userId = ParseUserId(dto.Id);
+            var exists = await _context.Users.AnyAsync(u => u.Id == userId);
+            if (!exists)
+            {
+                throw new ValidationException("User not found (المستخدم غير موجود)");
+            }
+            payment.UserId = userId;
+        }
+
+        _context.EmployeeSalaryPayments.Add(payment);
+        await _context.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "[EmployeeSalaries] Added salary payment {PaymentId} type={Type} employee={EmployeeId} period={Year}-{Month} amount={Amount}",
+            payment.Id, dto.Type, dto.Id, payment.Year, payment.Month, payment.Amount);
+
+        return _mapper.Map<EmployeeSalaryPaymentDto>(payment);
+    }
+
+    public async Task<bool> DeletePaymentAsync(Guid id)
+    {
+        var payment = await _context.EmployeeSalaryPayments.FirstOrDefaultAsync(p => p.Id == id);
+        if (payment == null)
+        {
+            return false;
+        }
+
+        payment.IsDeleted = true;
+        payment.DeletedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        return true;
+    }
+
     // Helpers ────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -431,13 +527,144 @@ public class EmployeeSalaryService : IEmployeeSalaryService
             throw new ValidationException("Year is out of range (السنة خارج النطاق)");
         }
 
-        var riyadh = TimeZoneInfo.FindSystemTimeZoneById("Asia/Riyadh");
         var monthStartRiyadh = new DateTime(year, month, 1, 0, 0, 0);
 
         return (
-            TimeZoneInfo.ConvertTimeToUtc(monthStartRiyadh, riyadh),
-            TimeZoneInfo.ConvertTimeToUtc(monthStartRiyadh.AddMonths(1), riyadh)
+            TimeZoneInfo.ConvertTimeToUtc(monthStartRiyadh, BusinessTimeZone),
+            TimeZoneInfo.ConvertTimeToUtc(monthStartRiyadh.AddMonths(1), BusinessTimeZone)
         );
+    }
+
+    private static readonly TimeZoneInfo BusinessTimeZone =
+        TimeZoneInfo.FindSystemTimeZoneById("Asia/Riyadh");
+
+    private static DateTime ToBusinessTime(DateTime utc)
+    {
+        // EF hands these back as Kind=Utc thanks to UtcDateTimeConverter.
+        var asUtc = utc.Kind == DateTimeKind.Utc
+            ? utc
+            : DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        return TimeZoneInfo.ConvertTimeFromUtc(asUtc, BusinessTimeZone);
+    }
+
+    private static DateTime BusinessNow() => ToBusinessTime(DateTime.UtcNow);
+
+    /// <summary>Months since year 0, so a period is one comparable integer.</summary>
+    private static int ToPeriod(int year, int month) => year * 12 + (month - 1);
+
+    private static (int Year, int Month) FromPeriod(int period) =>
+        (period / 12, period % 12 + 1);
+
+    /// <summary>The business-timezone month a stored UTC timestamp falls in.</summary>
+    private static int PeriodOf(DateTime utc)
+    {
+        var local = ToBusinessTime(utc);
+        return ToPeriod(local.Year, local.Month);
+    }
+
+    /// <summary>
+    /// Fills the selected month's salary payments and the running balance.
+    ///
+    /// The balance covers every month from the first one with a salary payment recorded
+    /// through the current month. Months before that were settled outside the system, so
+    /// counting them would show salaries that were in fact paid as still owed. Until the
+    /// first payment is recorded, only the current month is tracked — so the page always
+    /// has the current month's row to record "salary sent" against.
+    /// Each month owes its Net (Salary + Profit − Deduction − Loan) and is credited with its
+    /// payments; overpaying a month makes the balance go negative (the employee owes),
+    /// underpaying makes it positive (the company owes).
+    ///
+    /// Like the month view, every month uses the employee's current salary and profit
+    /// percentage — neither keeps a history.
+    /// </summary>
+    private async Task FillPaymentsAndBalanceAsync(EmployeeSalaryDetailsDto details)
+    {
+        var payments = await PaymentsQuery(details.Type, details.Id).ToListAsync();
+
+        var monthPayments = payments
+            .Where(p => p.Year == details.Year && p.Month == details.Month)
+            .OrderByDescending(p => p.PaymentDate)
+            .ToList();
+
+        details.Payments = _mapper.Map<List<EmployeeSalaryPaymentDto>>(monthPayments);
+        details.Paid = monthPayments.Sum(p => p.Amount);
+
+        var now = BusinessNow();
+        var currentPeriod = ToPeriod(now.Year, now.Month);
+        var startPeriod = payments.Count == 0
+            ? currentPeriod
+            : Math.Min(currentPeriod, payments.Min(p => ToPeriod(p.Year, p.Month)));
+        var endPeriod = payments.Count == 0
+            ? currentPeriod
+            : Math.Max(currentPeriod, payments.Max(p => ToPeriod(p.Year, p.Month)));
+
+        var (startYear, startMonth) = FromPeriod(startPeriod);
+        var (endYear, endMonth) = FromPeriod(endPeriod);
+        var rangeStart = MonthBounds(startYear, startMonth).Start;
+        var rangeEnd = MonthBounds(endYear, endMonth).End;
+
+        var deductions = await DeductionsQuery(details.Type, details.Id)
+            .Where(d => d.DeductionDate >= rangeStart && d.DeductionDate < rangeEnd)
+            .Select(d => new { d.DeductionDate, d.Amount })
+            .ToListAsync();
+        var deductionByPeriod = deductions
+            .GroupBy(d => PeriodOf(d.DeductionDate))
+            .ToDictionary(g => g.Key, g => g.Sum(d => d.Amount));
+
+        var loans = await LoansQuery(details.Type, details.Id)
+            .Where(l => l.LoanDate >= rangeStart && l.LoanDate < rangeEnd)
+            .Select(l => new { l.LoanDate, l.Amount })
+            .ToListAsync();
+        var loanByPeriod = loans
+            .GroupBy(l => PeriodOf(l.LoanDate))
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+
+        // Only system users earn profit — from their own Profit-type payment rows.
+        var profitBaseByPeriod = new Dictionary<int, decimal>();
+        if (!IsExternal(details.Type))
+        {
+            var userId = ParseUserId(details.Id);
+            var profitRows = await _context.UserPayments
+                .Where(p => p.UserId == userId
+                    && p.Type == UserPaymentType.Profit
+                    && p.CreatedAt >= rangeStart && p.CreatedAt < rangeEnd)
+                .Select(p => new { p.CreatedAt, p.Amount })
+                .ToListAsync();
+            profitBaseByPeriod = profitRows
+                .GroupBy(p => PeriodOf(p.CreatedAt))
+                .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+        }
+
+        var paidByPeriod = payments
+            .GroupBy(p => ToPeriod(p.Year, p.Month))
+            .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
+
+        var months = new List<EmployeeSalaryMonthDto>();
+        for (var period = endPeriod; period >= startPeriod; period--)
+        {
+            var (year, month) = FromPeriod(period);
+            var row = new EmployeeSalaryMonthDto
+            {
+                Year = year,
+                Month = month,
+                Salary = details.Salary,
+                Profit = Math.Round(
+                    profitBaseByPeriod.GetValueOrDefault(period) * details.ProfitPercentage / 100m, 2),
+                Deduction = deductionByPeriod.GetValueOrDefault(period),
+                Loan = loanByPeriod.GetValueOrDefault(period),
+                Paid = paidByPeriod.GetValueOrDefault(period),
+            };
+            row.Net = row.Salary + row.Profit - row.Deduction - row.Loan;
+            row.Remaining = row.Net - row.Paid;
+            months.Add(row);
+        }
+
+        details.Months = months;
+        details.BalanceStartYear = startYear;
+        details.BalanceStartMonth = startMonth;
+        details.TotalDue = months.Sum(m => m.Net);
+        details.TotalPaid = months.Sum(m => m.Paid);
+        details.TotalRemaining = details.TotalDue - details.TotalPaid;
     }
 
     /// <summary>Profit cut and net pay are always derived, never stored.</summary>
@@ -446,6 +673,8 @@ public class EmployeeSalaryService : IEmployeeSalaryService
         row.Profit = Math.Round(row.ProfitBase * row.ProfitPercentage / 100m, 2);
         // A loan carries no interest — it comes off the month's pay exactly like a deduction.
         row.Net = row.Salary + row.Profit - row.Deduction - row.Loan;
+        // What's left to hand over for the month; negative when the employee took extra.
+        row.Remaining = row.Net - row.Paid;
     }
 
     private IQueryable<EmployeeDeduction> DeductionsQuery(string type, string id)
@@ -470,6 +699,18 @@ public class EmployeeSalaryService : IEmployeeSalaryService
 
         var userId = ParseUserId(id);
         return _context.EmployeeLoans.Where(l => l.UserId == userId);
+    }
+
+    private IQueryable<EmployeeSalaryPayment> PaymentsQuery(string type, string id)
+    {
+        if (IsExternal(type))
+        {
+            var employeeId = ParseExternalId(id);
+            return _context.EmployeeSalaryPayments.Where(p => p.ExternalEmployeeId == employeeId);
+        }
+
+        var userId = ParseUserId(id);
+        return _context.EmployeeSalaryPayments.Where(p => p.UserId == userId);
     }
 
     private static bool IsExternal(string? type) =>
