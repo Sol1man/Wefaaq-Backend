@@ -81,8 +81,10 @@ public class UserPaymentController : ControllerBase
     /// </summary>
     /// <param name="dto">Payment creation data</param>
     /// <returns>Created payment</returns>
+    // Any signed-in, active user may record payments on their OWN account (the user comes from
+    // the token), even without View on the Payments page: the "Submit payment" button sits on
+    // every page, and taking View away only hides the page with the account's history.
     [HttpPost("add")]
-    [RequirePermission(PermissionAction.View, PageKeys.Payments)]
     [ProducesResponseType(typeof(UserPaymentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] UserPaymentCreateDto dto)
@@ -118,8 +120,10 @@ public class UserPaymentController : ControllerBase
     /// <summary>
     /// Create a combined operation entry (Payment, Profit, or both linked).
     /// </summary>
+    // Any signed-in, active user may record payments on their OWN account (the user comes from
+    // the token), even without View on the Payments page: the "Submit payment" button sits on
+    // every page, and taking View away only hides the page with the account's history.
     [HttpPost("add-operation")]
-    [RequirePermission(PermissionAction.View, PageKeys.Payments)]
     [ProducesResponseType(typeof(IEnumerable<UserPaymentDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateOperation([FromBody] UserPaymentOperationCreateDto dto)

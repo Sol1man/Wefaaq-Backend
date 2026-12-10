@@ -67,6 +67,8 @@ public static class PermissionCatalog
     /// - Client operations / Rents: view + add/edit + delete.
     /// - Payments / Employee salaries: the user's OWN account / salary, read-only. Managing other
     ///   users' payments and salaries stays admin-only (it needs data scoping, a later phase).
+    ///   Submitting a payment on one's own account is NOT tied to Payments View (client's call):
+    ///   the "Submit payment" button works for every signed-in user; View only shows the page.
     /// - Costs: admin-only.
     /// </summary>
     public static readonly IReadOnlyList<PageDefinition> Pages = new[]

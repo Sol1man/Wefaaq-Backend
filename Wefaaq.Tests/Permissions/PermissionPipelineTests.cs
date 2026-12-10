@@ -113,6 +113,10 @@ public sealed class PermissionPipelineTests : IAsyncLifetime
         yield return new object[] { "rents-only", "GET", $"/api/organizations/details/{AnyId}", false };
         yield return new object[] { "rents-only", "GET", "/api/client-operations/get-all", false };
         yield return new object[] { "rents-only", "GET", "/api/user-payments/my-payments", false };
+        yield return new object[] { "rents-only", "GET", "/api/user-payments/my-summary", false };
+        // ...but without View on Payments they can still submit a payment on their own account
+        yield return new object[] { "rents-only", "POST", "/api/user-payments/add-operation", true };
+        yield return new object[] { "rents-only", "POST", "/api/user-payments/add", true };
 
         // Deactivated account: still signed in, but every protected endpoint is closed
         yield return new object[] { "inactive", "GET", "/api/clients/get-all", false };

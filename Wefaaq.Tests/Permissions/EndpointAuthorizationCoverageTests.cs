@@ -20,13 +20,8 @@ public class EndpointAuthorizationCoverageTests
     private static readonly HashSet<string> AuthenticatedOnly = new()
     {
         "AuthController.GetCurrentUser", // the frontend needs its own profile + permissions
-    };
-
-    /// <summary>
-    /// Writes that act on the caller's OWN account and therefore only need page access (View).
-    /// </summary>
-    private static readonly HashSet<string> SelfServiceWrites = new()
-    {
+        // "Submit payment" on the caller's OWN account works even without View on Payments
+        // (client's call): taking View away only hides the Payments page.
         "UserPaymentController.Create",
         "UserPaymentController.CreateOperation",
     };
@@ -102,7 +97,6 @@ public class EndpointAuthorizationCoverageTests
         var wrong = Endpoints()
             .Where(e => e.Action.GetCustomAttributes<HttpPostAttribute>().Any()
                      || e.Action.GetCustomAttributes<HttpPutAttribute>().Any())
-            .Where(e => !SelfServiceWrites.Contains(Name(e)))
             .SelectMany(e => Attributes(e).OfType<RequirePermissionAttribute>()
                 .Where(a => a.Action != PermissionAction.AddEdit)
                 .Select(_ => Name(e)))

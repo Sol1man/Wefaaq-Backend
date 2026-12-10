@@ -37,6 +37,8 @@
 
 Payments and Employee salaries show a non-admin **only their own data**. Managing other users' payments and salaries stays admin-only; that needs "see all / specific users' data", which is phase 2.
 
+**Submitting a payment does not depend on Payments View** (client's request, 2026-12-10). The floating "Submit payment" button works for every signed-in, active user and only ever writes to their own account. Taking View away hides the Payments page (their balance and history), not the button.
+
 ### 3. Enforcement
 
 - **API (the real boundary):** every endpoint now requires a page permission (`[RequirePermission]`) or stays `AdminOnly`. Permissions are re-read from the DB on every request, in the same query that already loaded the user's role. A unit test fails the build if a future endpoint ships with neither.
