@@ -241,6 +241,25 @@ using (var scope = app.Services.CreateScope())
             logger.LogError(ex, "An error occurred while seeding the database.");
         }
     }
+
+    // Client and branch balances are derived from client operations (WefaaqContext.ClientBalances).
+    // Every save keeps them in step; this pass repairs anything written before that — or outside
+    // the API. A failure here only leaves stale balances until the next save, so it never blocks
+    // startup.
+    try
+    {
+        var changes = await db.SyncClientBalancesAsync();
+        foreach (var change in changes)
+        {
+            logger.LogInformation("[Balances] {Target} {Id}: {Old} -> {New}",
+                change.Target, change.Id, change.OldBalance, change.NewBalance);
+        }
+        logger.LogInformation("[Balances] Synced with client operations — {Count} balance(s) corrected", changes.Count);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "[Balances] Could not sync client balances with client operations");
+    }
 }
 
 // Railway port configuration (only in production)

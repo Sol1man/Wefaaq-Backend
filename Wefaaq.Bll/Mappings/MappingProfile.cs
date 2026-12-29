@@ -19,6 +19,7 @@ public class MappingProfile : Profile
 
         CreateMap<ClientCreateDto, Client>()
             .ForMember(dest => dest.Id, opt => opt.Ignore())
+            .ForMember(dest => dest.Balance, opt => opt.Ignore()) // derived from client operations
             .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
@@ -29,6 +30,7 @@ public class MappingProfile : Profile
 
         CreateMap<ClientUpdateDto, Client>()
             .ForMember(dest => dest.Id, opt => opt.Ignore())
+            .ForMember(dest => dest.Balance, opt => opt.Ignore()) // derived from client operations
             .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
@@ -213,6 +215,7 @@ public class MappingProfile : Profile
 
         CreateMap<ClientBranchCreateDto, ClientBranch>()
             .ForMember(dest => dest.Id, opt => opt.Ignore())
+            .ForMember(dest => dest.Balance, opt => opt.Ignore()) // derived from client operations
             .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
@@ -224,6 +227,7 @@ public class MappingProfile : Profile
 
         CreateMap<ClientBranchUpdateDto, ClientBranch>()
             .ForMember(dest => dest.Id, opt => opt.Ignore())
+            .ForMember(dest => dest.Balance, opt => opt.Ignore()) // derived from client operations
             .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())
             .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())

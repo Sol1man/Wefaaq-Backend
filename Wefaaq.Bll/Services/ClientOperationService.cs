@@ -111,9 +111,7 @@ public class ClientOperationService : IClientOperationService
 
         _context.ClientOperations.Add(op);
 
-        // A service debits the target balance immediately.
-        await AdjustBalanceAsync(op, BalanceEffect(op));
-
+        // Saving re-derives the target's balance from its operations (WefaaqContext.ClientBalances).
         await _context.SaveChangesAsync();
 
         return MapToDto(await BaseQuery().FirstAsync(o => o.Id == op.Id));
@@ -142,9 +140,7 @@ public class ClientOperationService : IClientOperationService
 
         _context.ClientOperations.Add(op);
 
-        // A payment credits the target balance immediately.
-        await AdjustBalanceAsync(op, BalanceEffect(op));
-
+        // Saving re-derives the target's balance from its operations (WefaaqContext.ClientBalances).
         await _context.SaveChangesAsync();
 
         return MapToDto(await BaseQuery().FirstAsync(o => o.Id == op.Id));
@@ -155,20 +151,12 @@ public class ClientOperationService : IClientOperationService
         var op = await BaseQuery().FirstOrDefaultAsync(o => o.Id == id);
         if (op == null) return null;
 
-        // Reverse the previous balance effect, apply the new one (price may have changed).
-        var previousEffect = BalanceEffect(op);
-
         op.Type = dto.Type;
         op.CustomType = dto.Type == OperationType.Other ? dto.CustomType : null;
         op.Price = dto.Price;
         op.Notes = dto.Notes;
 
-        var delta = BalanceEffect(op) - previousEffect;
-        if (delta != 0)
-        {
-            await AdjustBalanceAsync(op, delta);
-        }
-
+        // Saving re-derives the target's balance, so a price change shows up in it.
         await _context.SaveChangesAsync();
         return MapToDto(await BaseQuery().FirstAsync(o => o.Id == id));
     }
@@ -178,13 +166,7 @@ public class ClientOperationService : IClientOperationService
         var op = await _context.ClientOperations.FindAsync(id);
         if (op == null) return false;
 
-        // Undo this record's effect on the target balance before removing it.
-        var effect = BalanceEffect(op);
-        if (effect != 0)
-        {
-            await AdjustBalanceAsync(op, -effect);
-        }
-
+        // Saving re-derives the target's balance without this record.
         op.IsDeleted = true;
         op.DeletedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
@@ -199,52 +181,6 @@ public class ClientOperationService : IClientOperationService
             .Include(o => o.ClientBranch)
             .Include(o => o.Organization)
             .Include(o => o.PerformedByUser);
-
-    /// <summary>
-    /// Signed effect this record has on the target balance:
-    /// a service debits (negative), a payment credits (positive).
-    /// </summary>
-    private static decimal BalanceEffect(ClientOperation op)
-    {
-        var amount = op.Price ?? 0m;
-        return op.Kind == OperationKind.Payment ? amount : -amount;
-    }
-
-    /// <summary>
-    /// Add a signed amount to the appropriate balance (positive = credit, negative = debit):
-    /// Client → Client.Balance, Branch → ClientBranch.Balance,
-    /// Organization → its owner (Client or Branch).
-    /// ExternalPerson → no balance touched.
-    /// </summary>
-    private async Task AdjustBalanceAsync(ClientOperation op, decimal signedAmount)
-    {
-        if (signedAmount == 0) return;
-
-        switch (op.TargetType)
-        {
-            case OperationTargetType.Client when op.ClientId.HasValue:
-                var client = await _context.Clients.FindAsync(op.ClientId.Value);
-                if (client != null) client.Balance += signedAmount;
-                break;
-
-            case OperationTargetType.ClientBranch when op.ClientBranchId.HasValue:
-                var branch = await _context.ClientBranches.FindAsync(op.ClientBranchId.Value);
-                if (branch != null) branch.Balance += signedAmount;
-                break;
-
-            case OperationTargetType.Organization when op.OrganizationId.HasValue:
-                var org = await _context.Organizations
-                    .Include(o => o.Client)
-                    .Include(o => o.ClientBranch)
-                    .FirstOrDefaultAsync(o => o.Id == op.OrganizationId.Value);
-
-                if (org?.Client != null)
-                    org.Client.Balance += signedAmount;
-                else if (org?.ClientBranch != null)
-                    org.ClientBranch.Balance += signedAmount;
-                break;
-        }
-    }
 
     private static ClientOperationDto MapToDto(ClientOperation op) => new()
     {

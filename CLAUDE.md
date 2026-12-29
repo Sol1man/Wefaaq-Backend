@@ -84,6 +84,7 @@ dotnet test Wefaaq.Tests
 
 ### Client Entity
 - Represents customers with financial tracking (Balance property: negative = debtor, positive = creditor)
+- `Client.Balance` and `ClientBranch.Balance` are derived from client operations — the operations are the source of truth, never rewrite them to fix a balance. `WefaaqContext.ClientBalances.cs` recomputes every balance (`Dal/Balances/ClientBalanceCalculator.cs`, same scope as the operations page: a client includes its branches and organizations) on any save that touches a client, branch, organization or operation, under a SQL app lock, and again on startup. Never set a balance in a service or from a form.
 - Classification enum: `Mumayyaz`, `Aadi`, `Mahwari`
 - Tracks external workers count
 - One-to-many relationship with Organizations (a client can have multiple organizations)

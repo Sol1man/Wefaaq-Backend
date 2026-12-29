@@ -7,7 +7,7 @@ namespace Wefaaq.Dal;
 /// <summary>
 /// Wefaaq database context
 /// </summary>
-public class WefaaqContext : DbContext
+public partial class WefaaqContext : DbContext
 {
     public WefaaqContext(DbContextOptions<WefaaqContext> options) : base(options)
     {
@@ -769,17 +769,8 @@ public class WefaaqContext : DbContext
         });
     }
 
-    public override int SaveChanges()
-    {
-        UpdateTimestamps();
-        return base.SaveChanges();
-    }
-
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        UpdateTimestamps();
-        return base.SaveChangesAsync(cancellationToken);
-    }
+    // SaveChanges / SaveChangesAsync are overridden in WefaaqContext.ClientBalances.cs: they stamp
+    // timestamps (below) and keep client/branch balances in step with client operations.
 
     private void UpdateTimestamps()
     {

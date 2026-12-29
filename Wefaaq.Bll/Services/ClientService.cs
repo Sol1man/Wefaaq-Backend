@@ -185,7 +185,6 @@ public class ClientService : IClientService
             Email = dto.Email,
             PhoneNumber = dto.PhoneNumber,
             Classification = dto.Classification,
-            Balance = dto.Balance
         };
 
         // Create organizations and associate them with the client
@@ -317,7 +316,7 @@ public class ClientService : IClientService
         existingClient.Email = dto.Email;
         existingClient.PhoneNumber = dto.PhoneNumber;
         existingClient.Classification = dto.Classification;
-        existingClient.Balance = dto.Balance;
+        // Balance is derived from client operations (WefaaqContext.ClientBalances) — never taken from the form.
 
         // Soft-delete all existing organizations
         if (existingClient.Organizations != null && existingClient.Organizations.Any())
@@ -429,7 +428,6 @@ public class ClientService : IClientService
             Email = dto.Email,
             PhoneNumber = dto.PhoneNumber,
             Classification = dto.Classification,
-            Balance = dto.Balance
         };
 
         // Create direct organizations
@@ -450,7 +448,6 @@ public class ClientService : IClientService
                     Email = branchDto.Email,
                     PhoneNumber = branchDto.PhoneNumber,
                     Classification = branchDto.Classification,
-                    Balance = branchDto.Balance,
                     BranchType = branchDto.BranchType,
                     ParentClientId = client.Id
                 };
@@ -504,7 +501,7 @@ public class ClientService : IClientService
         existingClient.Email = dto.Email;
         existingClient.PhoneNumber = dto.PhoneNumber;
         existingClient.Classification = dto.Classification;
-        existingClient.Balance = dto.Balance;
+        // Balance is derived from client operations (WefaaqContext.ClientBalances) — never taken from the form.
 
         // Merge nested collections: items with matching Id → update, null Id → insert, missing → soft-delete
         MergeOrganizations(existingClient.Organizations, dto.Organizations, existingClient.Id, null);
@@ -734,7 +731,6 @@ public class ClientService : IClientService
                 branch.Email = dto.Email;
                 branch.PhoneNumber = dto.PhoneNumber;
                 branch.Classification = dto.Classification;
-                branch.Balance = dto.Balance;
                 branch.BranchType = dto.BranchType;
                 MergeOrganizations(branch.Organizations, dto.Organizations, null, branch.Id);
                 MergeExternalWorkers(branch.ExternalWorkers, dto.ExternalWorkers, null, branch.Id);
@@ -745,7 +741,7 @@ public class ClientService : IClientService
                 {
                     Id = Guid.NewGuid(),
                     Name = dto.Name, Email = dto.Email, PhoneNumber = dto.PhoneNumber,
-                    Classification = dto.Classification, Balance = dto.Balance,
+                    Classification = dto.Classification,
                     BranchType = dto.BranchType, ParentClientId = parentClientId
                 };
                 _context.ClientBranches.Add(branch2);
